@@ -1,6 +1,5 @@
-const crypto = require("crypto");
 const fs = require("fs");
-const zlib = require("node:zlib");
+const zlib = require("node:zlib");//td
 
 class safety {
     static isBuf(data) {
@@ -12,6 +11,28 @@ class safety {
     static isBool(data) {
         if (typeof data !== "boolean") {throw new TypeError("Expected a boolean")}
     };
+    static isSafeInt(N) {
+        if (!Number.isSafeInteger(N) || N <= 0) {throw new RangeError("Expected a positive safe integer")}
+    };
+    static isBig(N) {
+        if (typeof N !== 'bigint') {throw new TypeError("Expected a BigInt")}
+    };
+    static isNotNull(A) {
+        if (A === null) {throw new Error("Expected a non-null value")};
+    };
+
+    static isInRange(N, min, max) {
+        if (N < min || N >= max) {throw new Error(`Expected a number in range [${min}, ${max})`)}
+    };
+    static isPositiveBig(N) {
+        this.isBig(N);
+        if (N <= 0n) {throw new Error("Expected a positive number")};
+    };
+    static isNonNegativeBig(N) {
+        this.isBig(N);
+        if (N < 0n) {throw new Error("Expected a non-negative BigInt")};
+    };
+
     static isLen(data, len) {
         if (data.length !== len) {throw new Error(`Expected ${len} length`)}
     };
@@ -21,9 +42,36 @@ class safety {
     static isMaxLen(data, len) {
         if (data.length > len) {throw new Error(`Expected maximum length of ${len}`)}
     };
-    static isSafeInt(N) {
-        if (!Number.isSafeInteger(N) || N <= 0) {throw new Error("INVALID_WINDOW_SIZE")}
+    static isOneOf(data, values) {
+        if (!values.includes(data)) {
+            throw new Error(`Expected data to be one of: ${values.join(", ")}`)
+        }
     };
+
+    static isFunc(data) {
+        if (typeof data !== "function") {throw new TypeError("Expected a function")}
+    };
+    static isArr(data) {
+        if (!Array.isArray(data)) {throw new TypeError("Expected an array")}
+    };
+    static isMatrix(data) {
+        this.isArr(data);
+        this.isMinLen(data, 1);
+
+        this.isArr(data[0]);
+        this.isMinLen(data[0], 1);
+
+        const len = data[0].length;
+
+        for (const row of data) {
+            this.isArr(row);
+            this.isLen(row, len);
+        };
+    };
+
+    static HACKED() {
+        throw new Error(`You have been h4ck3d`)
+    };  
 };
 
 class MISC {
@@ -36,7 +84,8 @@ class MISC {
     static readFile(fp) {
         return fs.readFileSync(fp, "utf8");
     };
-    static combinations(arr) {
+    static getAllPermutationStrings(arr) {
+        // CHANGE NAME TO SOMETHING MORE DESCRIBING
         const result = [];
 
         function recurse(current, remaining) {
@@ -54,17 +103,179 @@ class MISC {
 
         return result;
     };
-    static slidingWindow(buf, size) {
+    static slidingWindow(buf, windowSize) {
         safety.isBuf(buf);
-        safety.isSafeInt(size);
+        safety.isSafeInt(windowSize);
 
         const windows = [];
 
-        for (let i = 0; i <= buf.length - size; i++) {
-            windows.push(buf.subarray(i, i + size));
+        for (let i = 0; i <= buf.length - windowSize; i++) {
+            windows.push(buf.subarray(i, i + windowSize));
         };
 
         return windows;
+    };
+};
+
+class MATRIX {
+
+    static spiralRead(matrix, [start, dir]) {
+
+        safety.isMatrix(matrix);
+        safety.isOneOf(start, ["TL", "TR", "BL", "BR"]);
+        safety.isOneOf(dir, ["L", "R"]);
+
+        const result = [];
+
+        // INITIAL BOUNDARIES
+        let top = 0;
+        let bottom = matrix.length - 1;
+        let left = 0;
+        let right = matrix[0].length - 1;
+
+        // SIDE INDICES
+        // 0 = TOP
+        // 1 = RIGHT
+        // 2 = BOTTOM
+        // 3 = LEFT
+        const corners = {
+            TL: 0,
+            TR: 1,
+            BR: 2,
+            BL: 3
+        };
+
+        // INITIAL SIDE
+        let side = corners[start];
+
+        if (dir === "L") {
+            side = (side + 3) % 4;
+        };
+
+        // TRAVERSAL DIRECTION
+        const R = dir === "R";
+
+        while (top <= bottom && left <= right) {
+
+            switch (side) {
+
+                // TOP ROW
+                case 0:
+                    for (let col = 0; col <= right - left; col++) {
+                        result.push(matrix[top][R ? left + col : right - col]);
+                    };
+                    top++;
+                    break;
+
+                // RIGHT COLUMN
+                case 1:
+                    for (let row = 0; row <= bottom - top; row++) {
+                        result.push(matrix[R ? top + row : bottom - row][right]);
+                    };
+                    right--;
+                    break;
+
+                // BOTTOM ROW
+                case 2:
+                    for (let col = 0; col <= right - left; col++) {
+                        result.push(matrix[bottom][R ? right - col : left + col]);
+                    };
+                    bottom--;
+                    break;
+
+                // LEFT COLUMN
+                case 3:
+                    for (let row = 0; row <= bottom - top; row++) {
+                        result.push(matrix[R ? bottom - row : top + row][left]);
+                    };
+                    left++;
+                    break;
+            };
+
+            // ADVANCE TO NEXT SIDE
+            side = (side + (R ? 1 : 3)) % 4;
+        };
+
+        return result;
+    };
+    static spiralReadAll(matrix) {
+        safety.isMatrix(matrix);
+
+        const result = [];
+
+        for (const M of this.getAllShapes(matrix)) {
+
+            const rows = M.length;
+            const cols = M[0].length;
+
+            for (const start of ["TL", "TR", "BL", "BR"]) {
+                for (const dir of ["L", "R"]) {
+
+                    result.push({
+                        rows,
+                        cols,
+                        start,
+                        dir,
+                        data: this.spiralRead(M, [start, dir])
+                    });
+                };
+            };
+        };
+
+        return result;
+    };
+    static reshape(data, rows, cols) {
+        safety.isArr(data);
+        safety.isSafeInt(rows);
+        safety.isSafeInt(cols);
+        safety.isLen(data, rows * cols);
+
+        return Array.from(
+            {length: rows},
+            (_, i) => data.slice(i * cols, (i + 1) * cols)
+        );
+    };
+    static getAllShapes(matrix) {
+        safety.isMatrix(matrix);
+
+        const data = matrix.flat();
+
+        return MATH.findFactorPairs(data.length).map(
+            ([rows, cols]) => this.reshape(data, rows, cols)
+        );
+    };
+
+
+    static getAllBinaryMappings(matrix) {
+        safety.isMatrix(matrix);
+
+        // FIND ALL UNIQUE VALUES
+        const values = [...new Set(matrix.flat())].sort((a, b) => a - b);
+
+        const result = [];
+
+        // GENERATE ALL POSSIBLE BINARY MAPPINGS
+        for (let i = 0; i < 2 ** values.length; i++) {
+
+            const bits = i.toString(2).padStart(values.length, "0");
+
+            // ASSIGN EACH VALUE TO 0 OR 1
+            const mapping = Object.fromEntries(
+                values.map((v, j) => [v, Number(bits[j])])
+            );
+
+            // APPLY MAPPING TO MATRIX
+            const M = matrix.map(
+                row => row.map(v => mapping[v])
+            );
+
+            result.push({
+                mapping,
+                matrix: M
+            });
+        };
+
+        return result;
     };
 };
 
@@ -172,7 +383,6 @@ class HASH {
     static sha256d(A) {
         return this.sha256(Buffer.from(this.sha256(A), 'hex'))
     };
-
     static ripemd160(A) {
         safety.isBuf(A);
 
@@ -294,7 +504,6 @@ class HASH {
     static hash160(A) {
         return this.ripemd160(Buffer.from(this.sha256(A), 'hex'))
     };
-
     static sha1(A) {
         safety.isBuf(A);
 
@@ -375,7 +584,6 @@ class HASH {
 
         return digest.toString("hex");
     };
-
     static sha512(A) {
         safety.isBuf(A);
 
@@ -505,8 +713,6 @@ class HASH {
         return E;
     };
 
-
-    /** @CRC32 */
     static CRC32_POLYNOMIAL = [26,23,22,16,12,11,10,8,7,5,4,2,1,0];
     static CRC32_TABLE = (() => {
 
@@ -539,19 +745,91 @@ class HASH {
         return ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0");
     };
 
+    /** @KDF Key Derivation Functions */
+    static EVP_BytesToKey(keyLen, ivLen, digest, data, salt = null, count = 1) {
+        safety.isBuf(data);
+        safety.isOneOf(keyLen, [16, 24, 32]);
+        safety.isOneOf(ivLen, [16]);
+        
+        safety.isSafeInt(count);
+        if (salt !== null) {safety.isBuf(salt); safety.isLen(salt, 8)};
 
-    // 
+        safety.isStr(digest);
+        if (!Object.hasOwn(HASH, digest)) {throw new Error(`Unsupported digest: ${digest}`)};
+        safety.isFunc(HASH[digest]);
+
+        // CONVERT HEX DIGEST TO RAW BYTES
+        const H = A => Buffer.from(HASH[digest](A), "hex"); // replace
+
+        // ALLOCATE KEYING MATERIAL
+        const B = Buffer.alloc(keyLen + ivLen);
+        const S = salt ?? Buffer.alloc(0);
+
+        // INITIALIZE D_0 AS EMPTY
+        let D = Buffer.alloc(0);
+
+        // GENERATE DIGEST BLOCKS
+        for (let offset = 0; offset < B.length;) {
+
+            // D_i = HASH(D_(i-1) || data || salt)
+            D = H(Buffer.concat([D, data, S]));
+
+            // APPLY ADDITIONAL HASH ITERATIONS
+            for (let i = 1; i < count; i++) {
+                D = H(D);
+            };
+
+            // APPEND DERIVED BYTES
+            if (!D.length) {throw new Error("Empty digest")};
+            offset += D.copy(B, offset);
+        };
+
+        // EXTRACT KEY AND IV
+        return {
+            key: B.subarray(0, keyLen),
+            iv: B.subarray(keyLen)
+        };
+    };
+
+    static taggedHash(tag, A, digest) {
+        safety.isStr(tag);
+        safety.isBuf(A);
+
+        safety.isStr(digest);
+        if (!Object.hasOwn(HASH, digest)) {throw new Error(`Unsupported digest: ${digest}`)};
+        safety.isFunc(HASH[digest]);
+
+        // CONVERT HEX DIGEST TO RAW BYTES
+        const H = A => Buffer.from(HASH[digest](A), "hex");
+
+        // CONVERT TAG TO UTF-8 BYTES
+        const T = Buffer.from(tag, "utf8");
+
+        // HASH TAG
+        const D = H(T);
+
+        // CALCULATE TAGGED HASH
+        return HASH[digest](Buffer.concat([D, D, A]));
+    };
+
     // hmac
-    // taggedHash
     // pbkdf2
-    // evpBytesToKey
     // murmurHash3
     // sipHash2_4
     // 
 };
 
+class OFFLINE {
+
+    static randomBytes(N) {
+        return Buffer.from("559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd","hex")
+        // safety.HACKED();
+        // TODO: SECURE RNG
+    }
+    
+};
+
 class ENCODING {
-    static SIGNED_MESSAGE_PREFIX = Buffer.from("\x18Bitcoin Signed Message:\x0a", "utf8");
 
     /** @COMPACTSIZE */
     static compactSizeEncode(n) {
@@ -716,33 +994,106 @@ class ENCODING {
         return {address, hrp, version, program: Buffer.from(program)};
     };
 
+    static intToBytesBE(V, L) {
+        safety.isNonNegativeBig(V);
+        safety.isSafeInt(L);
+
+        // VALIDATE THAT INTEGER FITS WITHIN THE REQUESTED BYTE LENGTH
+        safety.isInRange(V, 0n, 256n ** BigInt(L));
+
+        // ALLOCATE OUTPUT BUFFER
+        const B = Buffer.alloc(L);
+
+        // SERIALIZE INTEGER (BIG ENDIAN)
+        for (let i = L - 1; i >= 0; i--) {
+            B[i] = Number(MATH.rem(V, 256n));
+            V /= 256n;
+        };
+
+        return B;
+    };
+    static bytesBEToInt(B) {
+        safety.isBuf(B);
+
+        let V = 0n;
+
+        // DESERIALIZE INTEGER (BIG ENDIAN)
+        for (const byte of B) {
+            V = (V * 256n) + BigInt(byte);
+        };
+
+        return V;
+    };
+    static intToBytesLE(V, L) {
+        safety.isNonNegativeBig(V);
+        safety.isSafeInt(L);
+
+        // VALIDATE THAT INTEGER FITS WITHIN THE REQUESTED BYTE LENGTH
+        safety.isInRange(V, 0n, 256n ** BigInt(L));
+
+        // ALLOCATE OUTPUT BUFFER
+        const B = Buffer.alloc(L);
+
+        // SERIALIZE INTEGER (LITTLE ENDIAN)
+        for (let i = 0; i < L; i++) {
+            B[i] = Number(MATH.rem(V, 256n));
+            V /= 256n;
+        };
+
+        return B;
+    };
+    static bytesLEToInt(B) {
+        safety.isBuf(B);
+
+        let V = 0n;
+
+        // DESERIALIZE INTEGER (LITTLE ENDIAN)
+        for (let i = B.length - 1; i >= 0; i--) {
+            V = (V * 256n) + BigInt(B[i]);
+        };
+
+        return V;
+    };
+
+    static byteToBin8(B) {
+        safety.isBuf(B);
+        safety.isLen(B, 1);
+
+        return B[0].toString(2).padStart(8, "0");
+    };
+    static bytesToBin8(B) {
+        safety.isBuf(B);
+
+        return Array.from(B, byte => byte.toString(2).padStart(8, "0")).join("");
+    };
+
     // 
     // base64
     // base2-32
     // 
 };
 
-class SECP256K1 {
-    static CURVE_ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
-};
-
 class BITCOIN {
-    static isValidPrivateKey(d) {
-        if (d === 0n || d >= SECP256K1.CURVE_ORDER) {throw new Error("INVALID_PRIVATE_KEY")}
-    };
-    static privateKeyToWIF(data, compressed = true) {
+    // LEGACY BITCOIN SIGNED MESSAGE PREFIX
+    static SIGNED_MESSAGE_PREFIX = Buffer.from("\x18Bitcoin Signed Message:\x0a", "utf8");
+
+    static privateKeyToWIF(data, compressed) {
         safety.isBuf(data);
         safety.isBool(compressed);
         safety.isLen(data, 32);
-        this.isValidPrivateKey(BigInt("0x" + data.toString('hex')));
 
+        // VALIDATE PRIVATE KEY
+        SECP256K1.isValidPrivateKey(ENCODING.bytesBEToInt(data));
+
+        // CONSTRUCT WIF PAYLOAD
         const payload = Buffer.concat([
             Buffer.from([0x80]),
             data,
             compressed ? Buffer.from([0x01]) : Buffer.alloc(0)
         ]);
 
-        return ENCODING.base58CheckEncode(payload)
+        // ENCODE PAYLOAD WITH CHECKSUM
+        return ENCODING.base58CheckEncode(payload);
     };
 };
 
@@ -892,22 +1243,11 @@ class CIPHER {
 
         return out;
     };
+
+    // AES
 };
 
 class PNG {
-
-    /** @HIGH_LEVEL_WRAPPERS  */
-    // PNG.decode()         - Decodes PNG/APNG files or buffers into native pixel samples, metadata and chunks, with optional RGBA conversion and animation compositing.
-    // PNG.analyzeFilters() - Decodes scanlines and compares their original filters against minimum SAD filter selection.
-    // 
-    // TODO:
-    // 1. compare an image's used filterbytes against the expected filterbytes
-    // 2. get unfiltered scanlines
-    // 3. get filters 
-    // 
-    // 
-    // 
-
     /** @CONSTANTS */
     static SIGNATURE = Buffer.from([
         137, 80, 78, 71, 13, 10, 26, 10
@@ -2092,6 +2432,7 @@ class PNG {
     };
 
     /** @METADATA_UTILITIES */
+    // TODO: MOVE THESE INTO CLASSES
     static validateInteger(value, min, max) {
         if (!Number.isSafeInteger(value) || value < min || value > max) {
             throw new Error("INVALID_INTEGER");
@@ -5853,10 +6194,714 @@ class PNG {
 
         return scanlines;
     };
-
-
 };
 
+class MATH {
+    static findDivisors(N) {
+        safety.isSafeInt(N);
+
+        const result = [];
+
+        for (let i = 1; i * i <= N; i++) {
+
+            if (N % i !== 0) {continue};
+
+            const j = N / i;
+
+            result.push(i);
+
+            if (i !== j) {result.push(j)};
+        };
+
+        return result.sort((a, b) => a - b);
+    };
+    static findFactorPairs(N) {
+        return this.findDivisors(N).map(i => [i, N / i]);
+    };
+    static isOdd(A) {
+        safety.isBig(A);
+        return this.rem(A, 2n) !== 0n;
+    };
+    static isEven(A) {
+        return !this.isOdd(A);
+    };
+
+    // MODULAR ARITHMETIC
+    static rem(A, B) {
+        safety.isBig(A);
+        safety.isPositiveBig(B);
+
+        // CALCULATE INTEGER QUOTIENT
+        const Q = A / B;
+
+        // SUBTRACT THE MULTIPLE FROM THE ORIGINAL NUMBER
+        return A - Q * B;
+    };
+    static mod(A, M) {
+        const R = this.rem(A, M);
+
+        // NORMALIZE NEGATIVE REMAINDER
+        return R < 0n ? R + M : R;
+    };
+    static modPow(A, E, M) {
+        // same as mod, but more efficient calc of mod(A ** E, M))
+        safety.isBig(A);
+        safety.isNonNegativeBig(E);
+        safety.isPositiveBig(M);
+
+        // INITIALIZE BASE AND RESULT
+        A = this.mod(A, M);
+        let R = this.mod(1n, M);
+
+        // EXPONENTIATION BY SQUARING
+        while (E > 0n) {
+
+            // MULTIPLY RESULT IF EXPONENT IS ODD
+            if (this.isOdd(E)) {
+                R = this.mod(R * A, M);
+            };
+
+            // SQUARE BASE
+            A = this.mod(A ** 2n, M);
+
+            // HALVE EXPONENT (INTEGER DIVISION)
+            E = E / 2n;
+        };
+
+        return R;
+    };
+    static modInv(A, M) {
+        safety.isBig(A);
+        safety.isBig(M);
+        safety.isPositiveBig(M - 1n);
+
+        // INITIALIZE REMAINDERS
+        let R0 = M;
+        let R1 = this.mod(A, M);
+
+        // INITIALIZE COEFFICIENTS
+        let T0 = 0n;
+        let T1 = 1n;
+
+        // EXTENDED EUCLIDEAN ALGORITHM
+        while (R1 !== 0n) {
+
+            // CALCULATE INTEGER QUOTIENT
+            const Q = R0 / R1;
+
+            // UPDATE REMAINDERS
+            [R0, R1] = [R1, R0 - Q * R1];
+
+            // UPDATE COEFFICIENTS
+            [T0, T1] = [T1, T0 - Q * T1];
+        };
+
+        // VALIDATE THAT THE GREATEST COMMON DIVISOR IS 1
+        safety.isOneOf(R0, [1n]);
+
+        // NORMALIZE MODULAR INVERSE
+        return this.mod(T0, M);
+    };
+    static modSqrt(A, P) {
+        safety.isBig(A);
+        safety.isBig(P);
+        safety.isPositiveBig(P - 1n);
+
+        // NORMALIZE INPUT
+        A = this.mod(A, P);
+
+        // HANDLE TRIVIAL CASES
+        if (A === 0n || P === 2n) {return A};
+
+        // CHECK WHETHER A MODULAR SQUARE ROOT EXISTS
+        if (this.modPow(A, (P - 1n) / 2n, P) !== 1n) {return null};
+
+        // FACTOR P - 1 INTO Q * 2 ** S, WHERE Q IS ODD
+        let Q = P - 1n;
+        let S = 0n;
+
+        while (this.isEven(Q)) {
+            Q /= 2n;
+            S++;
+        };
+
+        // FIND A QUADRATIC NON-RESIDUE
+        let Z = 2n;
+
+        while (this.modPow(Z, (P - 1n) / 2n, P) !== P - 1n) {
+            Z++;
+        };
+
+        // INITIALIZE TONELLI-SHANKS VARIABLES
+        let C = this.modPow(Z, Q, P);
+        let R = this.modPow(A, (Q + 1n) / 2n, P);
+        let T = this.modPow(A, Q, P);
+
+        // TONELLI-SHANKS ALGORITHM
+        while (T !== 1n) {
+
+            // FIND THE SMALLEST I WHERE T ** (2 ** I) MOD P === 1
+            let I = 0n;
+            let V = T;
+
+            while (V !== 1n) {
+                V = this.mod(V ** 2n, P);
+                I++;
+            };
+
+            // CALCULATE CORRECTION FACTOR
+            const B = this.modPow(C, 2n ** (S - I - 1n), P);
+
+            // UPDATE VARIABLES
+            R = this.mod(R * B, P);
+            C = this.mod(B ** 2n, P);
+            T = this.mod(T * C, P);
+            S = I;
+        };
+
+        return R;
+    };
+};
+
+class SECP256K1 {
+    // CURVE PARAMETERS
+
+    // PRIME FIELD MODULUS (P - 1n === MAX_COORDINATE)
+    static P = (2n ** 256n) - (2n ** 32n) - 977n;
+
+    // CURVE COEFFICIENTS (mod(point.y ** 2n, P) === mod(point.x ** 3n + A * point.x + B, P))
+    static A = 0n;
+    static B = 7n;
+
+    // GENERATOR POINT (STARTING POINT FOR PUBLIC KEY GENERATION)
+    static G = {
+        x: 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n,
+        y: 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n
+    };
+
+    // GENERATOR POINT ORDER (N - 1n === MAX_PRIVATE_KEY)
+    static N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+
+    // COFACTOR (TOTAL_CURVE_POINTS / N)
+    static H = 1n;
+
+    // TOTAL NUMBER OF CURVE POINTS (INCLUDING POINT AT INFINITY)
+    static TOTAL_CURVE_POINTS = this.N * this.H;
+
+    // POINT AT INFINITY
+    static INF = null;
+
+
+    // ELLIPTIC CURVE ARITHMETIC
+    static pointNeg(point) {
+        // HANDLE POINT AT INFINITY
+        if (point === this.INF) {return this.INF};
+
+        // VALIDATE POINT
+        this.isValidPoint(point.x, point.y);
+
+        // NEGATE Y COORDINATE
+        return {
+            x: point.x,
+            y: MATH.mod(-point.y, this.P)
+        };
+    };
+    static pointAdd(Q, R) {
+        // VALIDATE POINTS
+        if (Q !== this.INF) {this.isValidPoint(Q.x, Q.y)};
+        if (R !== this.INF) {this.isValidPoint(R.x, R.y)};
+
+        // HANDLE POINT AT INFINITY
+        if (Q === this.INF) {return R};
+        if (R === this.INF) {return Q};
+
+        // HANDLE IDENTICAL X COORDINATES
+        if (Q.x === R.x) {
+            if (MATH.mod(Q.y + R.y, this.P) === 0n) {return this.INF};
+
+            return this.pointDouble(Q);
+        };
+
+        // CALCULATE SLOPE (MODULAR DIVISION)
+        const NUM = R.y - Q.y;
+        const DEN = R.x - Q.x;
+
+        const S = MATH.mod(NUM * MATH.modInv(DEN, this.P), this.P);
+
+        // CALCULATE NEW COORDINATES
+        const x = MATH.mod((S ** 2n) - Q.x - R.x, this.P);
+        const y = MATH.mod((S * (Q.x - x)) - Q.y, this.P);
+
+        return {x, y};
+    };
+    static pointDouble(point) {
+        // HANDLE POINT AT INFINITY
+        if (point === this.INF) {return this.INF};
+
+        // VALIDATE POINT
+        this.isValidPoint(point.x, point.y);
+
+        // HANDLE ZERO Y COORDINATE
+        if (point.y === 0n) {return this.INF};
+
+        // CALCULATE SLOPE (MODULAR DIVISION)
+        const NUM = (3n * (point.x ** 2n)) + this.A;
+        const DEN = 2n * point.y;
+
+        const S = MATH.mod(NUM * MATH.modInv(DEN, this.P), this.P);
+
+        // CALCULATE NEW COORDINATES
+        const x = MATH.mod((S ** 2n) - (2n * point.x), this.P);
+        const y = MATH.mod((S * (point.x - x)) - point.y, this.P);
+
+        return {x, y};
+    };
+    static pointMultiply(K, point) {
+        // VALIDATE SCALAR
+        safety.isNonNegativeBig(K);
+
+        // HANDLE POINT AT INFINITY
+        if (point === this.INF) {return this.INF};
+
+        // VALIDATE POINT
+        this.isValidPoint(point.x, point.y);
+
+        // INITIALIZE WORKING POINT AND RESULT
+        let Q = point;
+        let R = this.INF;
+
+        // DOUBLE-AND-ADD ALGORITHM
+        while (K > 0n) {
+
+            // ADD WORKING POINT IF SCALAR IS ODD
+            if (MATH.isOdd(K)) {
+                R = this.pointAdd(R, Q);
+            };
+
+            // DOUBLE WORKING POINT
+            Q = this.pointDouble(Q);
+
+            // HALVE SCALAR
+            K = K / 2n;
+        };
+
+        return R;
+    };
+    static liftX(x) {
+        // VALIDATE X COORDINATE
+        safety.isBig(x);
+        safety.isInRange(x, 0n, this.P);
+
+        // CALCULATE Y SQUARED
+        const Y2 = MATH.mod((x ** 3n) + (this.A * x) + this.B, this.P);
+
+        // CALCULATE MODULAR SQUARE ROOT
+        const Y = MATH.modSqrt(Y2, this.P);
+
+        // CHECK WHETHER A VALID Y COORDINATE EXISTS
+        if (Y === null) {return null};
+
+        // SELECT EVEN Y COORDINATE
+        const y = MATH.isEven(Y) ? Y : this.P - Y;
+
+        return {x, y};
+    };
+
+    // KEYS AND SERIALIZATION
+    static isValidPoint(x, y) {
+        safety.isBig(x);
+        safety.isBig(y);
+        safety.isInRange(x, 0n, this.P);
+        safety.isInRange(y, 0n, this.P);
+
+        // VALIDATE CURVE EQUATION
+        if (MATH.mod((y ** 2n), this.P) !== MATH.mod(((x ** 3n) + (this.A * x) + this.B), this.P)) {throw new Error("Point is not on the secp256k1 curve")}
+    };
+    static isValidPrivateKey(K) {
+        safety.isBig(K);
+        safety.isInRange(K, 1n, this.N);
+    };
+    static isValidPublicKey(point) {
+        this.isValidPoint(point.x, point.y);
+    };
+    static getPublicKey(K) {
+        this.isValidPrivateKey(K);
+        return this.pointMultiply(K, this.G);
+    };
+    static encodePoint(point, compressed) {
+        safety.isBool(compressed);
+
+        // HANDLE POINT AT INFINITY
+        if (point === this.INF) {return Buffer.from([0x00])};
+
+        // VALIDATE POINT
+        this.isValidPoint(point.x, point.y);
+
+        // ALLOCATE OUTPUT BUFFER
+        const B = Buffer.alloc(compressed ? 33 : 65);
+
+        // SET PREFIX
+        if (compressed) {
+            B[0] = MATH.isOdd(point.y) ? 0x03 : 0x02;
+        } else {
+            B[0] = 0x04;
+        };
+
+        // SERIALIZE X COORDINATE
+        ENCODING.intToBytesBE(point.x, 32).copy(B, 1);
+
+        // SERIALIZE Y COORDINATE IF UNCOMPRESSED
+        if (!compressed) {
+            ENCODING.intToBytesBE(point.y, 32).copy(B, 33);
+        };
+
+        return B;
+    };
+    static decodePoint(B) {
+        safety.isBuf(B);
+        safety.isOneOf(B.length, [1, 33, 65]);
+
+        // HANDLE POINT AT INFINITY
+        if (B.length === 1) {
+            safety.isOneOf(B[0], [0x00]);
+
+            return this.INF;
+        };
+
+        // DECODE COMPRESSED POINT
+        if (B.length === 33) {
+            safety.isOneOf(B[0], [0x02, 0x03]);
+
+            // DESERIALIZE X COORDINATE
+            const x = ENCODING.bytesBEToInt(B.subarray(1, 33));
+
+            // RECONSTRUCT POINT WITH EVEN Y COORDINATE
+            const Q = this.liftX(x);
+
+            // VALIDATE THAT THE POINT EXISTS
+            safety.isNotNull(Q);
+
+            // SELECT Y COORDINATE ACCORDING TO PREFIX
+            return B[0] === 0x03 ? this.pointNeg(Q) : Q;
+        };
+
+        // DECODE UNCOMPRESSED POINT
+        safety.isOneOf(B[0], [0x04]);
+
+        // DESERIALIZE COORDINATES
+        const x = ENCODING.bytesBEToInt(B.subarray(1, 33));
+        const y = ENCODING.bytesBEToInt(B.subarray(33, 65));
+
+        // VALIDATE POINT
+        this.isValidPoint(x, y);
+
+        return {x, y};
+    };
+
+    static generatePrivateKey() {        
+        let K;
+
+        // GENERATE RANDOM SCALAR UNTIL IT IS VALID
+        do {
+            K = ENCODING.bytesBEToInt(OFFLINE.randomBytes(32));
+            
+        } while (K === 0n || K >= this.N);
+
+        return K;
+    };
+
+    // ECDSA
+    static ecdsaSign(H, D) {
+        safety.isBuf(H);
+        safety.isSafeInt(H.length);
+        this.isValidPrivateKey(D);
+
+        // CONVERT HASH TO INTEGER (LEFTMOST 256 BITS)
+        const E = ENCODING.bytesBEToInt(H.subarray(0, 32));
+
+        while (true) {
+
+            // GENERATE TEMPORARY SECRET SCALAR
+            const K = this.generatePrivateKey(); // TODO: SECURE RNG
+
+            // CALCULATE NONCE POINT
+            const R = this.pointMultiply(K, this.G);
+
+            // CALCULATE FIRST SIGNATURE COMPONENT
+            const r = MATH.mod(R.x, this.N);
+
+            if (r === 0n) {continue};
+
+            // CALCULATE SECOND SIGNATURE COMPONENT
+            const s = MATH.mod(
+                MATH.modInv(K, this.N) * (E + (r * D)),
+                this.N
+            );
+
+            if (s === 0n) {continue};
+
+            // CALCULATE RECOVERY ID
+            const ID = (R.x >= this.N ? 2 : 0) + (MATH.isOdd(R.y) ? 1 : 0);
+
+            return {r, s, ID};
+        };
+    };
+    static ecdsaVerify(H, SIGNATURE, Q) {
+        safety.isBuf(H);
+        safety.isSafeInt(H.length);
+
+        // VALIDATE PUBLIC KEY
+        this.isValidPublicKey(Q);
+
+        // EXTRACT AND VALIDATE SIGNATURE COMPONENTS
+        const {r, s} = SIGNATURE;
+
+        safety.isBig(r);
+        safety.isBig(s);
+        safety.isInRange(r, 1n, this.N);
+        safety.isInRange(s, 1n, this.N);
+
+        // CONVERT HASH TO INTEGER (LEFTMOST 256 BITS)
+        const E = ENCODING.bytesBEToInt(H.subarray(0, 32));
+
+        // CALCULATE MODULAR INVERSE OF S
+        const W = MATH.modInv(s, this.N);
+
+        // CALCULATE VERIFICATION SCALARS
+        const U1 = MATH.mod(E * W, this.N);
+        const U2 = MATH.mod(r * W, this.N);
+
+        // CALCULATE VERIFICATION POINT
+        const Q1 = this.pointMultiply(U1, this.G);
+        const Q2 = this.pointMultiply(U2, Q);
+        const R = this.pointAdd(Q1, Q2);
+
+        // REJECT POINT AT INFINITY
+        if (R === this.INF) {return false};
+
+        // VERIFY SIGNATURE
+        return MATH.mod(R.x, this.N) === r;// better to throw?
+    };
+    static ecdsaRecover(H, SIGNATURE, ID = SIGNATURE.ID) {
+        safety.isBuf(H);
+        safety.isSafeInt(H.length);
+
+        // EXTRACT AND VALIDATE SIGNATURE COMPONENTS
+        const {r, s} = SIGNATURE;
+
+        safety.isBig(r);
+        safety.isBig(s);
+        safety.isInRange(r, 1n, this.N);
+        safety.isInRange(s, 1n, this.N);
+
+        // RECOVER ALL POSSIBLE PUBLIC KEYS IF ID IS ABSENT
+        if (ID === undefined) {
+            const CANDIDATES = [];
+
+            for (const i of [0, 1, 2, 3]) {
+                const Q = this.ecdsaRecover(H, SIGNATURE, i);
+
+                if (Q !== null) {CANDIDATES.push(Q)};
+            };
+
+            return CANDIDATES;
+        };
+
+        safety.isOneOf(ID, [0, 1, 2, 3]);
+
+        // CONVERT HASH TO INTEGER
+        const E = ENCODING.bytesBEToInt(H.subarray(0, 32));
+
+        // RECONSTRUCT X COORDINATE OF NONCE POINT
+        const x = ID >= 2 ? r + this.N : r;
+
+        if (x >= this.P) {return null};
+
+        // RECONSTRUCT NONCE POINT WITH EVEN Y
+        let R = this.liftX(x);
+
+        if (R === null) {return null};
+
+        // SELECT Y COORDINATE ACCORDING TO RECOVERY ID
+        if (MATH.isOdd(BigInt(ID))) {
+            R = this.pointNeg(R);
+        };
+
+        // VERIFY NONCE POINT ORDER
+        if (this.pointMultiply(this.N, R) !== this.INF) {
+            return null;
+        };
+
+        // CALCULATE MODULAR INVERSE OF R COMPONENT
+        const W = MATH.modInv(r, this.N);
+
+        // CALCULATE RECOVERY SCALARS
+        const U1 = MATH.mod(-E * W, this.N);
+        const U2 = MATH.mod(s * W, this.N);
+
+        // RECOVER PUBLIC KEY
+        const Q1 = this.pointMultiply(U1, this.G);
+        const Q2 = this.pointMultiply(U2, R);
+        const Q = this.pointAdd(Q1, Q2);
+
+        // REJECT POINT AT INFINITY
+        if (Q === this.INF) {return null};
+
+        return Q;
+    };
+
+    // SCHNORR
+    static schnorrSign(M, D, AUX = OFFLINE.randomBytes(32)) {
+        safety.isBuf(M);
+        safety.isBuf(AUX);
+        safety.isLen(AUX, 32);
+        this.isValidPrivateKey(D);
+
+        // DERIVE PUBLIC KEY
+        const Q = this.getPublicKey(D);
+
+        // NORMALIZE PRIVATE KEY FOR EVEN PUBLIC KEY Y COORDINATE
+        const d = MATH.isOdd(Q.y) ? this.N - D : D;
+
+        // SERIALIZE PRIVATE KEY AND PUBLIC KEY X COORDINATE
+        const DB = ENCODING.intToBytesBE(d, 32);
+        const QB = ENCODING.intToBytesBE(Q.x, 32);
+
+        // HASH AUXILIARY RANDOMNESS
+        const AH = Buffer.from(HASH.taggedHash("BIP0340/aux", AUX, "sha256"), "hex");
+
+        // XOR PRIVATE KEY WITH AUXILIARY HASH
+        const T = Buffer.alloc(32);
+
+        for (let i = 0; i < 32; i++) {
+            T[i] = DB[i] ^ AH[i];
+        };
+
+        // CALCULATE NONCE HASH
+        const NH = Buffer.from(HASH.taggedHash(
+            "BIP0340/nonce",
+            Buffer.concat([T, QB, M]),
+            "sha256"
+        ), "hex");
+
+        // DERIVE AND VALIDATE NONCE SCALAR
+        const K = MATH.mod(ENCODING.bytesBEToInt(NH), this.N);
+
+        this.isValidPrivateKey(K);
+
+        // CALCULATE NONCE POINT
+        const R = this.pointMultiply(K, this.G);
+
+        // NORMALIZE NONCE FOR EVEN Y COORDINATE
+        const k = MATH.isOdd(R.y) ? this.N - K : K;
+
+        // SERIALIZE NONCE POINT X COORDINATE
+        const RB = ENCODING.intToBytesBE(R.x, 32);
+
+        // CALCULATE CHALLENGE HASH
+        const CH = Buffer.from(HASH.taggedHash(
+            "BIP0340/challenge",
+            Buffer.concat([RB, QB, M]),
+            "sha256"
+        ), "hex");
+
+        // CALCULATE CHALLENGE SCALAR
+        const E = MATH.mod(ENCODING.bytesBEToInt(CH), this.N);
+
+        // CALCULATE SECOND SIGNATURE COMPONENT
+        const s = MATH.mod(k + (E * d), this.N);
+
+        // SERIALIZE SIGNATURE
+        const SIGNATURE = Buffer.concat([
+            RB,
+            ENCODING.intToBytesBE(s, 32)
+        ]);
+
+        // VERIFY GENERATED SIGNATURE
+        if (!this.schnorrVerify(M, SIGNATURE, QB)) {throw new Error("Schnorr signature verification failed")};
+
+        return SIGNATURE;
+    };
+    static schnorrVerify(M, SIGNATURE, QB) {
+        safety.isBuf(M);
+        safety.isBuf(SIGNATURE);
+        safety.isBuf(QB);
+        safety.isLen(SIGNATURE, 64);
+        safety.isLen(QB, 32);
+
+        // DESERIALIZE PUBLIC KEY X COORDINATE
+        const x = ENCODING.bytesBEToInt(QB);
+
+        if (x >= this.P) {return false};
+
+        // RECONSTRUCT PUBLIC KEY WITH EVEN Y COORDINATE
+        const Q = this.liftX(x);
+
+        if (Q === null) {return false};
+
+        // DESERIALIZE SIGNATURE COMPONENTS
+        const RB = SIGNATURE.subarray(0, 32);
+        const SB = SIGNATURE.subarray(32, 64);
+
+        const r = ENCODING.bytesBEToInt(RB);
+        const s = ENCODING.bytesBEToInt(SB);
+
+        // VALIDATE SIGNATURE COMPONENT RANGES
+        if (r >= this.P || s >= this.N) {return false};
+
+        // CALCULATE CHALLENGE HASH
+        const CH = Buffer.from(HASH.taggedHash(
+            "BIP0340/challenge",
+            Buffer.concat([RB, QB, M]),
+            "sha256"
+        ), "hex");
+
+        // CALCULATE CHALLENGE SCALAR
+        const E = MATH.mod(ENCODING.bytesBEToInt(CH), this.N);
+
+        // RECONSTRUCT NONCE POINT
+        const Q1 = this.pointMultiply(s, this.G);
+        const Q2 = this.pointMultiply(E, Q);
+        const R = this.pointAdd(Q1, this.pointNeg(Q2));
+
+        // REJECT POINT AT INFINITY
+        if (R === this.INF) {return false};
+
+        // REJECT ODD Y COORDINATE
+        if (MATH.isOdd(R.y)) {return false};
+
+        // VERIFY SIGNATURE
+        return R.x === r;
+    };
+
+    // ECDH
+    static ecdh(D, Q) {
+        // VALIDATE PRIVATE KEY AND PUBLIC KEY
+        this.isValidPrivateKey(D);
+        this.isValidPublicKey(Q);
+
+        // CALCULATE SHARED POINT
+        const R = this.pointMultiply(D, Q);
+
+        // REJECT POINT AT INFINITY
+        safety.isNotNull(R);
+
+        // SERIALIZE SHARED SECRET (X COORDINATE)
+        return ENCODING.intToBytesBE(R.x, 32);
+    };
+
+    // todo:
+    // functionally complete in terms of the fundamental secp256k1 mathematics and major cryptographic operations.
+    // However, if we want a comprehensive, general-purpose secp256k1 library, there are several useful additions worth implementing.
+};
+
+class GSMG_REGISTRY {
+
+    static HASH = HASH.sha256;
+    static KDF  = HASH.EVP_BytesToKey;
+    static READ_COUNTER_CLOCKWISE = MATRIX.spiralRead;
+
+};
 
 module.exports = {
     MISC,
@@ -5865,6 +6910,13 @@ module.exports = {
     BITCOIN,
     SECP256K1,
     CIPHER,
-    PNG
+    PNG,
+    GSMG_REGISTRY,
 
-}
+};
+
+
+
+
+
+
